@@ -157,7 +157,7 @@
             id="dev.vhdltoolkit.SyncVhdlMapping"
             class="dev.vhdltoolkit.project.SyncVhdlMappingAction"
             text="Sync VHDL Library Mapping"
-            description="Regenerate vhdl_ls.toml from the Vivado or Sigasi project file">
+            description="Regenerate vhdl_ls.toml from the project's own files">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
     </actions>
