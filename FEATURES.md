@@ -20,10 +20,10 @@ shortcut that the plugin teaches to understand VHDL.
 | `Ctrl+Alt+L` | Reformat Code — aligns columns across the file | the IDE's |
 | `Ctrl+Shift+Enter` | Complete Statement — finish the construct and move on | the IDE's |
 | `Ctrl+/` | Comment or uncomment with `--` | the IDE's |
-| `Ctrl+B` | Go to definition | the IDE's |
-| `Alt+F7` | Find references | the IDE's |
-| `Shift+F6` | Rename | the IDE's |
 | `Ctrl+Space` | Completion — though it also opens on its own as you type | the IDE's |
+
+Go to definition, find references and rename are not working yet — see
+[Understanding code](#understanding-code).
 
 In the menus, with no binding of their own:
 
@@ -116,10 +116,13 @@ with the `<=` of an assignment nested under it.
 These come from VHDL-LS, which reads your whole design rather than one file:
 
 - **Live diagnostics** — errors and warnings as you work
-- **Go to definition** (`Ctrl+B`) and **find references** (`Alt+F7`)
-- **Hover** for what a name is
-- **Rename** (`Shift+F6`) across the design
+- **Hover** for what a name is, showing its declaration
 - **Completion** of names already declared
+
+Navigation — go to definition, find references, rename — is not working yet.
+VHDL-LS resolves the name (hover proves it: the declaration appears in the
+popup), but the IDE reports "Cannot find declaration to go to". That is a gap
+in how the plugin registers with the platform, not in the language server.
 
 Two things smooth over how a language server behaves in an editor:
 
@@ -201,8 +204,11 @@ Worth knowing before you rely on something that is not here.
 
 - **Reformat Code does not fix indentation.** It aligns columns only.
   Indentation is corrected as you type, not retroactively across a file.
+- **Navigation does not work.** Go to definition reports "Cannot find
+  declaration to go to" even where hover resolves the same name. Find
+  references and rename depend on the same integration.
 - **No occurrence highlighting** — clicking a name does not highlight its other
-  uses. Rename comes from VHDL-LS rather than from the plugin.
+  uses.
 - **`use ieee.` does not complete package names.**
 - **Context declarations are incompletely handled** — a declared context is not
   offered in completion, and closing one can insert the wrong `end`.
