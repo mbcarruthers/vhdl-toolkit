@@ -26,19 +26,37 @@ import dev.vhdltoolkit.lexer.VhdlTokenizer
  * signal assignment never drags a declaration out of shape, and a line
  * carrying no anchor at all — `begin`, `);`, a header — ends the run without
  * needing to be recognised as anything in particular.
+ *
+ * Which column a run gets is read before it is computed. When a strict
+ * majority of the run's rows already put an anchor in one column, and the
+ * content still fits under it, that column is the author's decision and is
+ * kept. Otherwise the narrowest column that fits is computed. A fresh,
+ * ragged group has no majority, so new code gets the computed column: the
+ * reading only ever differs from recomputation where the author already
+ * decided something, which is what keeps this from imposing a style on a
+ * file that has one.
  */
 object VhdlAlignment {
 
     /**
      * A column's worth of a line: the text, trimmed, and the token that ends
-     * it. The spacing around that token is this object's to decide, not the
-     * author's.
+     * it. The spacing between them is this object's to decide — though what
+     * the author wrote is the first candidate, which is why the offsets are
+     * kept.
      *
      * [anchor] is null for a column that is padded but separated by nothing —
      * a port's mode, which wants a column of its own without a symbol between
      * it and the type that follows.
+     *
+     * [contentStart] and [anchorStart] are offsets into the raw line, for
+     * measuring the slot the author actually used.
      */
-    data class Cell(val content: String, val anchor: String?)
+    data class Cell(
+        val content: String,
+        val anchor: String?,
+        val contentStart: Int,
+        val anchorStart: Int,
+    )
 
     /**
      * One line, read as cells. [tail] is whatever follows the last anchor and
@@ -143,34 +161,71 @@ object VhdlAlignment {
     }
 
     private fun align(run: List<Row>, tabSize: Int): List<Edit> {
-        val widths = IntArray(run.first().cells.size) { column ->
-            run.maxOf { displayWidth(it.cells[column].content, tabSize) }
+        // A run whose anchors already stand in shared columns is the
+        // author's finished work, whatever its gaps look like -- a glued
+        // `x<=` or a double-spaced `:  in` included. Left alone by rule,
+        // not because the arithmetic below happens to reproduce it.
+        val columns = run.map { row ->
+            row.cells.map { columnOf(row.raw, it.anchorStart, tabSize) }
+        }
+        if ((0 until run.first().cells.size).all { cell ->
+                columns.map { it[cell] }.distinct().size == 1
+            }
+        ) {
+            return emptyList()
+        }
+
+        val observed = run.map { observedSlots(it, tabSize) }
+
+        val slots = IntArray(run.first().cells.size) { column ->
+            val required = run.maxOf { displayWidth(it.cells[column].content, tabSize) }
+            val gap = if (run.first().cells[column].anchor == COMMENT_ANCHOR) COMMENT_GAP else 1
+
+            // A strict majority of rows already putting this anchor in one
+            // column is a convention; two rows that disagree have none. The
+            // majority column is kept only while the content fits under it,
+            // so a name that has outgrown the old column still widens it.
+            val majority = observed.map { it[column] }
+                .groupingBy { it }.eachCount()
+                .filter { it.value * 2 > run.size }
+                .keys.firstOrNull()
+
+            if (majority != null && majority >= required + 1) majority else required + gap
         }
 
         return run.mapNotNull { row ->
-            val rendered = render(row, widths, tabSize)
+            val rendered = render(row, slots, tabSize)
             if (rendered == row.raw) null else Edit(row.line, rendered)
         }
     }
 
-    private fun render(row: Row, widths: IntArray, tabSize: Int): String = buildString {
+    /**
+     * The slot each cell occupies as written: from the start of its content
+     * to the start of its anchor, in display columns. That is the content
+     * plus whatever gap the author left — exactly the decision being read.
+     */
+    private fun observedSlots(row: Row, tabSize: Int): IntArray =
+        IntArray(row.cells.size) { i ->
+            val cell = row.cells[i]
+            columnOf(row.raw, cell.anchorStart, tabSize) -
+                columnOf(row.raw, cell.contentStart, tabSize)
+        }
+
+    /**
+     * A slot is the content plus the gap behind it, so padding to the slot
+     * places the anchor — no separate separator. A mode cell's slot carries
+     * it to the start of its type the same way.
+     */
+    private fun render(row: Row, slots: IntArray, tabSize: Int): String = buildString {
         append(row.indent)
         row.cells.forEachIndexed { index, cell ->
             append(cell.content)
-            repeat(widths[index] - displayWidth(cell.content, tabSize)) { append(' ') }
+            repeat((slots[index] - displayWidth(cell.content, tabSize)).coerceAtLeast(
+                if (cell.content.isEmpty()) 0 else 1,
+            )) { append(' ') }
 
-            if (cell.anchor == null) {
-                // Nothing separates a mode from its type but the gap that
-                // squares the column.
-                append(' ')
-                return@forEachIndexed
-            }
+            if (cell.anchor == null) return@forEachIndexed
 
-            // A cell with no content carries no separator before its anchor,
-            // which keeps `y <= a;` from becoming ` y <= a;`.
-            if (cell.content.isNotEmpty()) {
-                repeat(if (cell.anchor == COMMENT_ANCHOR) COMMENT_GAP else 1) { append(' ') }
-            }
             append(cell.anchor)
             if (index < row.cells.lastIndex) {
                 append(' ')
@@ -208,6 +263,13 @@ object VhdlAlignment {
 
                 val row = rowOf(lines, at) ?: break
                 if (row.shape != seed.shape) break
+
+                // Indent is the structure a flat token tree has. A column
+                // cannot span lines that start at different depths, and the
+                // `<=` of a comparison inside an `if` must not pair with
+                // the `<=` of the assignment nested under it.
+                if (row.indent != seed.indent) break
+
                 if (direction < 0) run.addFirst(row) else run.addLast(row)
                 at += direction
             }
@@ -239,6 +301,12 @@ object VhdlAlignment {
         // follows the colon and so needs a look ahead.
         val tokens = VhdlTokenizer.tokenize(text).toList()
 
+        fun contentStartFrom(at: Int): Int {
+            var j = at
+            while (j < text.length && (text[j] == ' ' || text[j] == '\t')) j++
+            return j
+        }
+
         var i = 0
         while (i < tokens.size) {
             val token = tokens[i]
@@ -265,11 +333,14 @@ object VhdlAlignment {
                         return null
                     }
 
-                    cells += Cell(text.substring(cellStart, token.start).trim(), value)
+                    val start = contentStartFrom(cellStart)
+                    cells += Cell(text.substring(start, token.start).trimEnd(), value, start, token.start)
                     cellStart = token.end
 
                     if (value == ":" && word != null && word.lowercase() in MODES) {
-                        cells += Cell(word, null)
+                        val after = tokens.drop(tokens.indexOf(next) + 1)
+                            .firstOrNull { it.kind != VhdlTokenizer.Kind.WHITESPACE }
+                        cells += Cell(word, null, next.start, after?.start ?: next.end)
                         cellStart = next.end
                         i = tokens.indexOf(next)
                     }
@@ -277,7 +348,11 @@ object VhdlAlignment {
 
                 token.kind == VhdlTokenizer.Kind.LINE_COMMENT -> {
                     // Only the marker anchors; the comment's own text is tail.
-                    cells += Cell(text.substring(cellStart, token.start).trim(), COMMENT_ANCHOR)
+                    val start = contentStartFrom(cellStart)
+                    cells += Cell(
+                        text.substring(start, token.start).trimEnd(),
+                        COMMENT_ANCHOR, start, token.start,
+                    )
                     cellStart = token.start + COMMENT_ANCHOR.length
                 }
 
@@ -310,6 +385,15 @@ object VhdlAlignment {
         var width = 0
         for (c in text) {
             width = if (c == '\t' && tabSize > 0) (width / tabSize + 1) * tabSize else width + 1
+        }
+        return width
+    }
+
+    /** Display column of a character offset, expanding tabs on the way. */
+    private fun columnOf(text: String, offset: Int, tabSize: Int): Int {
+        var width = 0
+        for (i in 0 until offset.coerceAtMost(text.length)) {
+            width = if (text[i] == '\t' && tabSize > 0) (width / tabSize + 1) * tabSize else width + 1
         }
         return width
     }

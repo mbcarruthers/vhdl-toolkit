@@ -226,6 +226,18 @@ class VhdlAlignmentTest {
         )
     }
 
+    /**
+     * Indent is the structure a flat token tree has. The `<=` here is a
+     * comparison inside the `if`; the one below it is the assignment nested
+     * under it. Same token, different meaning, different depth.
+     */
+    @Test
+    fun aDifferentIndentDoesNotJoinARun() {
+        val text = "    if max_len <= remaining then\n      len <= max_len;"
+        assertTrue(VhdlAlignment.alignAround(text, 1).isEmpty())
+        assertTrue(VhdlAlignment.alignRange(text, 0, 1).isEmpty())
+    }
+
     @Test
     fun aDeclarationDoesNotJoinAnAssignment() {
         // `:` and `<=` are different shapes, so the run stops between them.
@@ -417,6 +429,74 @@ class VhdlAlignmentTest {
             """.trimIndent(),
             out.joinToString("\n"),
         )
+    }
+
+    // ------------------------------------------------- the author's column
+
+    /**
+     * Two of three rows already agree on a wider column, so that column is
+     * the author's decision: the straggler joins it, rather than all three
+     * moving to the computed one.
+     */
+    @Test
+    fun anExistingMajorityColumnIsKept() {
+        assertEquals(
+            """
+            clk     : in std_logic;
+            rst     : in std_logic;
+            enable  : in std_logic;
+            """.trimIndent(),
+            align(
+                """
+                clk     : in std_logic;
+                rst     : in std_logic;
+                |enable : in std_logic;
+                """,
+            ),
+        )
+    }
+
+    /** The author's column is kept only while the content still fits. */
+    @Test
+    fun anOutgrownColumnIsRecomputed() {
+        assertEquals(
+            """
+            clk           : in std_logic;
+            rst           : in std_logic;
+            a_longer_name : in std_logic;
+            """.trimIndent(),
+            align(
+                """
+                |clk : in std_logic;
+                rst : in std_logic;
+                a_longer_name : in std_logic;
+                """,
+            ),
+        )
+    }
+
+    /**
+     * The default comment gap is two spaces, but a file that consistently
+     * uses one has decided. Zero edits, not a converted file.
+     */
+    @Test
+    fun anExistingCommentGapIsKept() {
+        val text = "signal a   : std_logic; -- clock\nsignal bbb : std_logic; -- reset"
+        assertTrue(VhdlAlignment.alignAround(text, 0).isEmpty())
+    }
+
+    /**
+     * Anchors already standing in shared columns are finished work, even
+     * when one row's gap is zero or another's is doubled. Repairing the
+     * glued operator would shift the whole run by one for no gain.
+     */
+    @Test
+    fun aConsistentRunIsLeftAloneEvenWhenCramped() {
+        val glued = "timer_cmd_start <= '1';\ntimer_tRAS_start<= '1';"
+        assertTrue(VhdlAlignment.alignAround(glued, 0).isEmpty())
+
+        val doubled = "constant A  :  in  integer;\nconstant BB :  in  integer;"
+        assertTrue(VhdlAlignment.alignAround(doubled, 0).isEmpty())
     }
 
     // ------------------------------------------------------- port modes
