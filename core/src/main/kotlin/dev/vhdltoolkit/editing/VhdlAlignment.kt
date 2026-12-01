@@ -73,6 +73,17 @@ object VhdlAlignment {
      */
     private val MODES = setOf("in", "out", "inout", "buffer", "linkage")
 
+    /**
+     * What can follow a label's colon. `response: process(...)`,
+     * `gen : for i in 0 to 3 generate` and `u1 : entity work.counter` all
+     * carry a `:` that separates a label from a statement, and neither side
+     * of it is a declaration with a column to belong to.
+     */
+    private val STATEMENT_KEYWORDS = setOf(
+        "process", "block", "if", "for", "while", "case", "loop", "generate",
+        "assert", "postponed", "entity", "component", "configuration",
+    )
+
     /** Stands in for a padded column with no separator, when comparing shapes. */
     private const val BARE_COLUMN = "\u0000mode"
 
@@ -161,7 +172,13 @@ object VhdlAlignment {
                 repeat(if (cell.anchor == COMMENT_ANCHOR) COMMENT_GAP else 1) { append(' ') }
             }
             append(cell.anchor)
-            if (row.tail.isNotEmpty() || index < row.cells.lastIndex) append(' ')
+            if (index < row.cells.lastIndex) {
+                append(' ')
+            } else if (row.tail.isNotEmpty() && !row.tail.first().isWhitespace()) {
+                // The tail brings its own gap when the author wrote one;
+                // this is the floor for when they did not.
+                append(' ')
+            }
         }
         append(row.tail)
     }.trimEnd()
@@ -205,6 +222,15 @@ object VhdlAlignment {
         if (text.isBlank() || isCommentOnly(text)) return null
 
         val indent = text.takeWhile { it == ' ' || it == '\t' }
+
+        // A tab past the indent is the author aligning with tabs. A tab's
+        // width depends on the column it lands on, so the same cell measures
+        // differently as its neighbours move, and a column built over one
+        // never settles: aligning a second time keeps producing new text.
+        // Substituting spaces would be stable, but it converts the file's
+        // whitespace style wholesale. A tab-aligned line is left as written.
+        if (text.indexOf('\t', indent.length) >= 0) return null
+
         val cells = ArrayList<Cell>()
         var cellStart = indent.length
         var depth = 0
@@ -228,17 +254,24 @@ object VhdlAlignment {
                 depth != 0 -> Unit
 
                 token.kind == VhdlTokenizer.Kind.OPERATOR && value in OPERATOR_ANCHORS -> {
+                    val next = tokens.drop(i + 1)
+                        .firstOrNull { it.kind != VhdlTokenizer.Kind.WHITESPACE }
+                    val word = next?.let { text.substring(it.start, it.end) }
+
+                    // A colon followed by a statement keyword names a label,
+                    // not a declaration. A label is not a column, and the
+                    // line has nothing else to line up.
+                    if (value == ":" && word != null && word.lowercase() in STATEMENT_KEYWORDS) {
+                        return null
+                    }
+
                     cells += Cell(text.substring(cellStart, token.start).trim(), value)
                     cellStart = token.end
 
-                    if (value == ":") {
-                        val mode = tokens.drop(i + 1).firstOrNull { it.kind != VhdlTokenizer.Kind.WHITESPACE }
-                        val word = mode?.let { text.substring(it.start, it.end) }
-                        if (word != null && word.lowercase() in MODES) {
-                            cells += Cell(word, null)
-                            cellStart = mode.end
-                            i = tokens.indexOf(mode)
-                        }
+                    if (value == ":" && word != null && word.lowercase() in MODES) {
+                        cells += Cell(word, null)
+                        cellStart = next.end
+                        i = tokens.indexOf(next)
                     }
                 }
 
@@ -254,7 +287,21 @@ object VhdlAlignment {
         }
 
         if (cells.isEmpty()) return null
-        return Row(line, indent, cells, text.substring(cellStart).trim(), text)
+
+        // A line opening with an anchor -- `<= col_addr(...)` wrapped from
+        // the line above -- is the continuation of an expression, not a row.
+        // Padding its empty first cell would merge into the indent on the
+        // next read, so every pass would push the operator further right.
+        if (cells.first().content.isEmpty()) return null
+
+        // What follows the last anchor is the author's, spacing included:
+        // trimming it is what flattened runs lined up by hand further along
+        // the line, such as the operands of a when/else. After a bare mode
+        // column the next word sits in a computed column instead, so only
+        // there is the gap normalised.
+        val raw = text.substring(cellStart)
+        val tail = if (cells.last().anchor != null) raw.trimEnd() else raw.trim()
+        return Row(line, indent, cells, tail, text)
     }
 
     private fun isCommentOnly(text: String): Boolean = text.trimStart().startsWith("--")

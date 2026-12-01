@@ -297,13 +297,92 @@ class VhdlAlignmentTest {
         assertEquals("\t\tclk     : in std_logic;", edits.single().text)
     }
 
-    /** A tab counts as its width when measuring, not as one character. */
+    /**
+     * A tab's width depends on the column it lands on, so a column built
+     * over one never settles: each pass measures it differently and the
+     * text keeps changing. Substituting spaces would settle it, but that
+     * converts a tab-aligned file's whitespace wholesale. A line aligned
+     * with tabs is not a row at all, and is left exactly as written.
+     */
     @Test
-    fun aTabInsideACellIsMeasuredAsDisplayed() {
+    fun aLineWithAnInteriorTabIsLeftAlone() {
         val text = "signal\ta : std_logic;\nsignal bbbbbbbbb : std_logic;"
-        val edits = VhdlAlignment.alignAround(text, 0, tabSize = 4)
-        // `signal` is 6 wide, the tab carries to 8, then `a` ends the cell at 9.
-        assertEquals("signal\ta        : std_logic;", edits.first { it.line == 0 }.text)
+        assertTrue(VhdlAlignment.alignAround(text, 0, tabSize = 4).isEmpty())
+    }
+
+    /** Tabs before the first word are indentation, not alignment. */
+    @Test
+    fun aTabOnlyInTheIndentIsStillARow() {
+        val text = "\t\tclk : in std_logic;\n\t\treset_n : in std_logic;"
+        assertEquals(1, VhdlAlignment.alignAround(text, 0).size)
+    }
+
+    /**
+     * A wrapped expression continues onto a line that opens with its
+     * operator. That line is not a row: padding its empty first cell would
+     * merge into the indent on the next read, and every pass would push
+     * the operator further right, without end.
+     */
+    @Test
+    fun aContinuationLineIsNotARow() {
+        val text = """
+            sd_a_nxt  (imin(10, C_BITS)-1 downto 0)
+                       <= col_addr(imin(10, C_BITS)-1 downto 0);
+            sd_a_nxt(10) <= precharge_all;
+        """.trimIndent()
+        assertTrue(VhdlAlignment.alignAround(text, 1).isEmpty())
+        // And from the whole-range path, which is what Reformat Code runs.
+        assertTrue(VhdlAlignment.alignRange(text, 0, 2).isEmpty())
+    }
+
+    // ------------------------------------------------------------- labels
+
+    /**
+     * A colon after a label introduces a statement, not a declaration:
+     * nothing on the line is a column, and padding `response:` out to a
+     * neighbouring declaration's width was the clearest wrong edit the
+     * corpus run found.
+     */
+    @Test
+    fun aLabelColonIsNotAColumn() {
+        val text = "response: process(port_rsp)\nsig : std_logic;"
+        assertTrue(VhdlAlignment.alignAround(text, 0).isEmpty())
+        // Nor does the label line join a declaration run from the other side.
+        assertTrue(VhdlAlignment.alignAround(text, 1).isEmpty())
+    }
+
+    @Test
+    fun loopGenerateAndInstantiationLabelsAreLabelsToo() {
+        for (text in listOf(
+            "ReadLoop : loop\nWriteLoop : loop",
+            "gen : for i in 0 to 3 generate\nsig : std_logic;",
+            "u1 : entity work.counter\nu2 : entity work.timer",
+        )) {
+            assertTrue(text, VhdlAlignment.alignAround(text, 0).isEmpty())
+        }
+    }
+
+    // --------------------------------------------------------------- tails
+
+    /**
+     * What follows the last anchor is the author's, spacing included.
+     * These operands were lined up by hand; aligning the `<=` must not
+     * flatten them.
+     */
+    @Test
+    fun theTailKeepsTheSpacingItCameWith() {
+        assertEquals(
+            """
+            y        <=        a;
+            long_one <=        b;
+            """.trimIndent(),
+            align(
+                """
+                |y <=        a;
+                long_one <=        b;
+                """,
+            ),
+        )
     }
 
     @Test
