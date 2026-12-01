@@ -27,16 +27,37 @@ import dev.vhdltoolkit.lexer.VhdlTokenizer
  * carrying no anchor at all — `begin`, `);`, a header — ends the run without
  * needing to be recognised as anything in particular.
  *
- * Which column a run gets is read before it is computed. When a strict
- * majority of the run's rows already put an anchor in one column, and the
- * content still fits under it, that column is the author's decision and is
- * kept. Otherwise the narrowest column that fits is computed. A fresh,
- * ragged group has no majority, so new code gets the computed column: the
- * reading only ever differs from recomputation where the author already
- * decided something, which is what keeps this from imposing a style on a
- * file that has one.
+ * Which column a run gets depends on what was asked for, and [Mode] says
+ * which. Reformatting a file is often reflexive and often done to code
+ * somebody else wrote, so there the existing columns are read before they
+ * are computed and anything already settled is left alone. Pointing at one
+ * group and pressing a key is a direct request about that group, so there
+ * the narrowest column that fits is computed.
+ *
+ * The distinction matters because no property of the text separates a wide
+ * column the author chose from one left stranded by deleting the longest
+ * name in the group. Both read as settled. Only the gesture distinguishes
+ * them, so the gesture is what decides.
  */
 object VhdlAlignment {
+
+    /** What to do with a column the author has already settled on. */
+    enum class Mode {
+        /**
+         * Leave a settled run exactly as written, and prefer a column its
+         * rows already share over a computed one. What reformatting a whole
+         * file wants: it changes only what disagrees with itself.
+         */
+        KEEP,
+
+        /**
+         * Compute the narrowest column that fits, whatever is there now.
+         * What pointing at a group and pressing a key wants -- including
+         * when the column is only wide because the longest name in the
+         * group has just been deleted.
+         */
+        TIGHTEN,
+    }
 
     /**
      * A column's worth of a line: the text, trimmed, and the token that ends
@@ -122,7 +143,12 @@ object VhdlAlignment {
      * alone — a single row has no neighbour to line up with, and padding it
      * would only add trailing space.
      */
-    fun alignAround(text: CharSequence, line: Int, tabSize: Int = 4): List<Edit> {
+    fun alignAround(
+        text: CharSequence,
+        line: Int,
+        tabSize: Int = 4,
+        mode: Mode = Mode.KEEP,
+    ): List<Edit> {
         val lines = text.lines()
         if (line !in lines.indices) return emptyList()
 
@@ -130,14 +156,20 @@ object VhdlAlignment {
         val run = runAround(lines, anchor)
         if (run.size < 2) return emptyList()
 
-        return align(run, tabSize)
+        return align(run, tabSize, mode)
     }
 
     /**
      * Aligns every run between [from] and [to] inclusive, which is what a
      * selection asks for.
      */
-    fun alignRange(text: CharSequence, from: Int, to: Int, tabSize: Int = 4): List<Edit> {
+    fun alignRange(
+        text: CharSequence,
+        from: Int,
+        to: Int,
+        tabSize: Int = 4,
+        mode: Mode = Mode.KEEP,
+    ): List<Edit> {
         val lines = text.lines()
         val edits = ArrayList<Edit>()
         var at = from.coerceAtLeast(0)
@@ -154,26 +186,18 @@ object VhdlAlignment {
             // the walk cannot stall on a row it has already handled.
             val run = runAround(lines, row)
             val selected = run.filter { it.line in from..last }
-            if (selected.size >= 2) edits += align(selected, tabSize)
+            if (selected.size >= 2) edits += align(selected, tabSize, mode)
             at = maxOf(run.last().line, at) + 1
         }
         return edits
     }
 
-    private fun align(run: List<Row>, tabSize: Int): List<Edit> {
-        // A run whose anchors already stand in shared columns is the
-        // author's finished work, whatever its gaps look like -- a glued
-        // `x<=` or a double-spaced `:  in` included. Left alone by rule,
-        // not because the arithmetic below happens to reproduce it.
-        val columns = run.map { row ->
-            row.cells.map { columnOf(row.raw, it.anchorStart, tabSize) }
-        }
-        if ((0 until run.first().cells.size).all { cell ->
-                columns.map { it[cell] }.distinct().size == 1
-            }
-        ) {
-            return emptyList()
-        }
+    private fun align(run: List<Row>, tabSize: Int, mode: Mode): List<Edit> {
+        // A run whose anchors already stand in shared columns is settled
+        // work, whatever its gaps look like -- a glued `x<=` or a
+        // double-spaced `:  in` included. Left alone by rule, not because
+        // the arithmetic below happens to reproduce it.
+        if (mode == Mode.KEEP && isSettled(run, tabSize)) return emptyList()
 
         val observed = run.map { observedSlots(it, tabSize) }
 
@@ -185,10 +209,14 @@ object VhdlAlignment {
             // column is a convention; two rows that disagree have none. The
             // majority column is kept only while the content fits under it,
             // so a name that has outgrown the old column still widens it.
-            val majority = observed.map { it[column] }
-                .groupingBy { it }.eachCount()
-                .filter { it.value * 2 > run.size }
-                .keys.firstOrNull()
+            val majority = if (mode == Mode.KEEP) {
+                observed.map { it[column] }
+                    .groupingBy { it }.eachCount()
+                    .filter { it.value * 2 > run.size }
+                    .keys.firstOrNull()
+            } else {
+                null
+            }
 
             if (majority != null && majority >= required + 1) majority else required + gap
         }
@@ -196,6 +224,16 @@ object VhdlAlignment {
         return run.mapNotNull { row ->
             val rendered = render(row, slots, tabSize)
             if (rendered == row.raw) null else Edit(row.line, rendered)
+        }
+    }
+
+    /** True when every anchor already stands in one column across the run. */
+    private fun isSettled(run: List<Row>, tabSize: Int): Boolean {
+        val columns = run.map { row ->
+            row.cells.map { columnOf(row.raw, it.anchorStart, tabSize) }
+        }
+        return (0 until run.first().cells.size).all { cell ->
+            columns.map { it[cell] }.distinct().size == 1
         }
     }
 

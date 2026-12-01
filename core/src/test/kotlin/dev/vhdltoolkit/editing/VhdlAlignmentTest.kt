@@ -499,6 +499,95 @@ class VhdlAlignmentTest {
         assertTrue(VhdlAlignment.alignAround(doubled, 0).isEmpty())
     }
 
+    // -------------------------------------------------------- tightening
+
+    /** Aligns around the marked line, computing the column. */
+    private fun tighten(marked: String): String {
+        val lines = marked.trimIndent().lines()
+        val caret = lines.indexOfFirst { it.contains('|') }
+        val text = lines.map { it.replace("|", "") }
+        val edits = VhdlAlignment.alignAround(
+            text.joinToString("\n"), caret, mode = VhdlAlignment.Mode.TIGHTEN,
+        )
+        val out = text.toMutableList()
+        for (edit in edits) out[edit.line] = edit.text
+        return out.joinToString("\n")
+    }
+
+    /**
+     * Deleting the longest name in a group leaves a column nothing needs
+     * any more. Nothing in the text says whether that width was chosen or
+     * stranded -- both read as settled -- so asking for the group to be
+     * aligned computes the column rather than keeping it.
+     */
+    @Test
+    fun aStrandedColumnIsClosedUp() {
+        assertEquals(
+            """
+            AA : in  std_logic;
+            C  : out std_logic
+            """.trimIndent(),
+            tighten(
+                """
+                |AA                  : in  std_logic;
+                C                   : out std_logic
+                """,
+            ),
+        )
+    }
+
+    /** Whereas reformatting leaves the same group alone. */
+    @Test
+    fun theSameStrandedColumnSurvivesReformatting() {
+        val text = "AA                  : in  std_logic;\nC                   : out std_logic"
+        assertTrue(VhdlAlignment.alignRange(text, 0, 1).isEmpty())
+    }
+
+    @Test
+    fun tighteningAlsoClosesAnExistingMajorityColumn() {
+        assertEquals(
+            """
+            clk    : in std_logic;
+            rst    : in std_logic;
+            enable : in std_logic;
+            """.trimIndent(),
+            tighten(
+                """
+                clk        : in std_logic;
+                rst        : in std_logic;
+                |enable    : in std_logic;
+                """,
+            ),
+        )
+    }
+
+    /** Tightening is still idempotent: the second pass has nothing to do. */
+    @Test
+    fun tighteningTwiceChangesNothingTheSecondTime() {
+        val once = tighten(
+            """
+            |AA                  : in  std_logic;
+            C                   : out std_logic
+            """,
+        )
+        assertTrue(
+            VhdlAlignment.alignAround(once, 0, mode = VhdlAlignment.Mode.TIGHTEN).isEmpty(),
+        )
+    }
+
+    /** And it respects the rules that make a line unalignable at all. */
+    @Test
+    fun tighteningStillSkipsTabsLabelsAndContinuations() {
+        val tabbed = "signal\ta : std_logic;\nsignal bbbbbbbbb : std_logic;"
+        val labelled = "ReadLoop : loop\nWriteLoop : loop"
+        for (text in listOf(tabbed, labelled)) {
+            assertTrue(
+                text,
+                VhdlAlignment.alignAround(text, 0, mode = VhdlAlignment.Mode.TIGHTEN).isEmpty(),
+            )
+        }
+    }
+
     // ------------------------------------------------------- port modes
 
     /**

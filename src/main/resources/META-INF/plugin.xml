@@ -134,9 +134,20 @@
             id="dev.vhdltoolkit.AlignColumns"
             class="dev.vhdltoolkit.editing.VhdlAlignAction"
             text="Align VHDL Columns"
-            description="Line up declarations, associations and assignments into columns">
+            description="Line up declarations, associations and assignments, computing the column">
             <add-to-group group-id="CodeFormatGroup" anchor="last"/>
             <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt A"/>
+        </action>
+        <!-- Same operation, keeping any column the group already shares.
+             Reformat Code behaves this way too, so this is the way to reach
+             it for one group. No shortcut by default: the common case is
+             the one above. -->
+        <action
+            id="dev.vhdltoolkit.AlignColumnsKeep"
+            class="dev.vhdltoolkit.editing.VhdlAlignKeepAction"
+            text="Align VHDL Columns (Keep Existing)"
+            description="Line up declarations, associations and assignments, keeping columns already shared">
+            <add-to-group group-id="CodeFormatGroup" anchor="last"/>
         </action>
         <action
             id="dev.vhdltoolkit.SyncVhdlMapping"

@@ -19,8 +19,18 @@ import dev.vhdltoolkit.VhdlLanguage
  * from where the caret is: the line's own anchors decide the shape, and the
  * neighbouring lines sharing that shape decide how far the run reaches. A
  * selection aligns every run inside it.
+ *
+ * Two of them, differing only in [mode]. Pressing the shortcut computes the
+ * narrowest column that fits, because pointing at a group and asking for it
+ * to be aligned is a direct request about that group -- including when the
+ * column is only wide because the longest name in it has just been deleted.
+ * The second action keeps columns the group already shares, for when the
+ * existing ones are wanted. Reformat Code keeps them too; see
+ * [VhdlPostFormatProcessor].
  */
-class VhdlAlignAction : AnAction() {
+sealed class VhdlAlignActionBase : AnAction() {
+
+    protected abstract val mode: VhdlAlignment.Mode
 
     override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
@@ -46,17 +56,19 @@ class VhdlAlignAction : AnAction() {
                 from = document.getLineNumber(selection.selectionStart),
                 to = document.getLineNumber(selection.selectionEnd),
                 tabSize = tabSize,
+                mode = mode,
             )
         } else {
             VhdlAlignment.alignAround(
                 text = document.charsSequence,
                 line = document.getLineNumber(editor.caretModel.offset),
                 tabSize = tabSize,
+                mode = mode,
             )
         }
         if (edits.isEmpty()) return
 
-        WriteCommandAction.runWriteCommandAction(project, NAME, null, {
+        WriteCommandAction.runWriteCommandAction(project, templatePresentation.text ?: NAME, null, {
             applyEdits(document, edits)
         }, file)
     }
@@ -65,7 +77,7 @@ class VhdlAlignAction : AnAction() {
         runCatching { CodeStyle.getIndentOptions(project, document).TAB_SIZE }
             .getOrNull()?.takeIf { it > 0 } ?: VhdlLineIndentProvider.DEFAULT_INDENT
 
-    private companion object {
+    protected companion object {
         const val NAME = "Align VHDL Columns"
 
         /**
@@ -83,4 +95,21 @@ class VhdlAlignAction : AnAction() {
             }
         }
     }
+}
+
+/**
+ * The shortcut. Computes the column, so a group keeps no more width than
+ * its longest remaining name needs.
+ */
+class VhdlAlignAction : VhdlAlignActionBase() {
+    override val mode = VhdlAlignment.Mode.TIGHTEN
+}
+
+/**
+ * For when the columns a group already shares are the ones wanted -- a
+ * roomy port clause left wide on purpose, or a file whose spacing is not
+ * this one's to change.
+ */
+class VhdlAlignKeepAction : VhdlAlignActionBase() {
+    override val mode = VhdlAlignment.Mode.KEEP
 }
