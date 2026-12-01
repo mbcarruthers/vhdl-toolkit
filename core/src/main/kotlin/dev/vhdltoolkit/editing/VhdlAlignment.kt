@@ -154,7 +154,13 @@ object VhdlAlignment {
 
         val anchor = rowOf(lines, line) ?: return emptyList()
         val run = runAround(lines, anchor)
-        if (run.size < 2) return emptyList()
+
+        // A lone row has nothing to line up with, so keeping leaves it
+        // alone: padding it would only add trailing space. It can still
+        // carry width it no longer needs, though -- deleting every other
+        // port in a clause leaves exactly that -- so computing the column
+        // is still worth doing, and closes it up.
+        if (run.size < 2 && mode == Mode.KEEP) return emptyList()
 
         return align(run, tabSize, mode)
     }
@@ -186,7 +192,10 @@ object VhdlAlignment {
             // the walk cannot stall on a row it has already handled.
             val run = runAround(lines, row)
             val selected = run.filter { it.line in from..last }
-            if (selected.size >= 2) edits += align(selected, tabSize, mode)
+            // As above: a lone row is left alone when keeping, and closed
+            // up when computing.
+            val enough = if (mode == Mode.KEEP) 2 else 1
+            if (selected.size >= enough) edits += align(selected, tabSize, mode)
             at = maxOf(run.last().line, at) + 1
         }
         return edits

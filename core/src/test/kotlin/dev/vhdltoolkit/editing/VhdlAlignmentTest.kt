@@ -536,6 +536,45 @@ class VhdlAlignmentTest {
         )
     }
 
+    /**
+     * And when the deletion leaves only one port, which is the case that
+     * actually turns up: the lone row has nothing to line up with, but it
+     * still carries the width of a name that has gone.
+     */
+    @Test
+    fun aLoneRowIsClosedUpToo() {
+        assertEquals(
+            """
+            Port(
+                A : in std_logic
+            );
+            """.trimIndent(),
+            tighten(
+                """
+                Port(
+                    |A                   : in std_logic
+                );
+                """,
+            ),
+        )
+    }
+
+    /** Through a selection as well, which is the same gesture. */
+    @Test
+    fun aLoneRowInASelectionIsClosedUp() {
+        val text = "    A                   : in std_logic"
+        val edits = VhdlAlignment.alignRange(text, 0, 0, 4, VhdlAlignment.Mode.TIGHTEN)
+        assertEquals("    A : in std_logic", edits.single().text)
+    }
+
+    /** But keeping still leaves a lone row exactly as written. */
+    @Test
+    fun aLoneRowSurvivesKeeping() {
+        val text = "    A                   : in std_logic"
+        assertTrue(VhdlAlignment.alignAround(text, 0).isEmpty())
+        assertTrue(VhdlAlignment.alignRange(text, 0, 0).isEmpty())
+    }
+
     /** Whereas reformatting leaves the same group alone. */
     @Test
     fun theSameStrandedColumnSurvivesReformatting() {
