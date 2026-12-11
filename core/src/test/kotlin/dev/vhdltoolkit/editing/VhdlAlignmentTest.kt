@@ -507,7 +507,9 @@ class VhdlAlignmentTest {
         val caret = lines.indexOfFirst { it.contains('|') }
         val text = lines.map { it.replace("|", "") }
         val edits = VhdlAlignment.alignAround(
-            text.joinToString("\n"), caret, mode = VhdlAlignment.Mode.TIGHTEN,
+            text.joinToString("\n"), caret,
+            columns = VhdlAlignment.Columns.COMPUTED,
+            rows = VhdlAlignment.Rows.ANY,
         )
         val out = text.toMutableList()
         for (edit in edits) out[edit.line] = edit.text
@@ -563,7 +565,10 @@ class VhdlAlignmentTest {
     @Test
     fun aLoneRowInASelectionIsClosedUp() {
         val text = "    A                   : in std_logic"
-        val edits = VhdlAlignment.alignRange(text, 0, 0, 4, VhdlAlignment.Mode.TIGHTEN)
+        val edits = VhdlAlignment.alignRange(
+            text, 0, 0, 4,
+            VhdlAlignment.Columns.COMPUTED, VhdlAlignment.Rows.ANY,
+        )
         assertEquals("    A : in std_logic", edits.single().text)
     }
 
@@ -610,7 +615,11 @@ class VhdlAlignmentTest {
             """,
         )
         assertTrue(
-            VhdlAlignment.alignAround(once, 0, mode = VhdlAlignment.Mode.TIGHTEN).isEmpty(),
+            VhdlAlignment.alignAround(
+                once, 0,
+                columns = VhdlAlignment.Columns.COMPUTED,
+                rows = VhdlAlignment.Rows.ANY,
+            ).isEmpty(),
         )
     }
 
@@ -622,7 +631,11 @@ class VhdlAlignmentTest {
         for (text in listOf(tabbed, labelled)) {
             assertTrue(
                 text,
-                VhdlAlignment.alignAround(text, 0, mode = VhdlAlignment.Mode.TIGHTEN).isEmpty(),
+                VhdlAlignment.alignAround(
+                    text, 0,
+                    columns = VhdlAlignment.Columns.COMPUTED,
+                    rows = VhdlAlignment.Rows.ANY,
+                ).isEmpty(),
             )
         }
     }

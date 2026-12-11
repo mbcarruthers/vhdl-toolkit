@@ -27,37 +27,70 @@ import dev.vhdltoolkit.lexer.VhdlTokenizer
  * carrying no anchor at all — `begin`, `);`, a header — ends the run without
  * needing to be recognised as anything in particular.
  *
- * Which column a run gets depends on what was asked for, and [Mode] says
- * which. Reformatting a file is often reflexive and often done to code
- * somebody else wrote, so there the existing columns are read before they
- * are computed and anything already settled is left alone. Pointing at one
- * group and pressing a key is a direct request about that group, so there
- * the narrowest column that fits is computed.
+ * What a caller asks for is two separate questions, and they are kept
+ * apart on purpose. [Columns] is where a column's position comes from:
+ * computed from the content, or taken from one the rows already share.
+ * [Rows] is which rows may be rewritten at all: any of them, or only those
+ * in a run that disagrees with itself.
  *
- * The distinction matters because no property of the text separates a wide
- * column the author chose from one left stranded by deleting the longest
- * name in the group. Both read as settled. Only the gesture distinguishes
- * them, so the gesture is what decides.
+ * They were one setting once, which hid the useful combination: compute
+ * the column, but still leave settled code alone. Reformatting a file
+ * wants exactly that — it is pressed reflexively, often on code somebody
+ * else wrote — while pointing at one group and pressing a key is a direct
+ * request about that group and may change it whatever state it is in.
+ *
+ * The distinction is needed because no property of the text separates a
+ * wide column the author chose from one left stranded by deleting the
+ * longest name in the group. Both read as settled. Only what was asked
+ * for tells them apart.
+ *
+ * [Style] holds the spacing a column is built with. Its defaults are what
+ * this has always used; they are values rather than constants so that a
+ * project's own spacing can be put in their place.
  */
 object VhdlAlignment {
 
-    /** What to do with a column the author has already settled on. */
-    enum class Mode {
-        /**
-         * Leave a settled run exactly as written, and prefer a column its
-         * rows already share over a computed one. What reformatting a whole
-         * file wants: it changes only what disagrees with itself.
-         */
-        KEEP,
+    /** Where a column's position comes from. */
+    enum class Columns {
+        /** The narrowest column the content fits in. */
+        COMPUTED,
 
         /**
-         * Compute the narrowest column that fits, whatever is there now.
-         * What pointing at a group and pressing a key wants -- including
-         * when the column is only wide because the longest name in the
-         * group has just been deleted.
+         * A column the run's rows already share, while the content still
+         * fits under it; otherwise computed. What the author wrote is
+         * evidence, so a group spaced wide on purpose stays that way.
          */
-        TIGHTEN,
+        EXISTING,
     }
+
+    /** Which rows may be rewritten. */
+    enum class Rows {
+        /**
+         * Only rows in a run that disagrees with itself. A run already in
+         * shared columns is left exactly as written, and so is a row with
+         * no neighbour -- padding that would add trailing space and
+         * nothing else.
+         */
+        DISAGREEING,
+
+        /**
+         * Any row, settled runs and lone rows included. What pointing at a
+         * group and pressing a key asks for: a column left behind by
+         * deleting the longest name in the group is closed up.
+         */
+        ANY,
+    }
+
+    /**
+     * The spacing a column is built with. The defaults are the numbers
+     * this has always used: a trailing comment set two spaces off, which
+     * is where formatters seem to settle, and one space before an
+     * operator.
+     */
+    data class Style(
+        val commentGap: Int = 2,
+        val operatorGap: Int = 1,
+    )
 
     /**
      * A column's worth of a line: the text, trimmed, and the token that ends
@@ -126,13 +159,6 @@ object VhdlAlignment {
     /** Stands in for a padded column with no separator, when comparing shapes. */
     private const val BARE_COLUMN = "\u0000mode"
 
-
-    /**
-     * A trailing comment reads better set further off than an operator does,
-     * and this is the width every formatter seems to settle on.
-     */
-    private const val COMMENT_GAP = 2
-
     // ------------------------------------------------------------- aligning
 
     /**
@@ -147,7 +173,9 @@ object VhdlAlignment {
         text: CharSequence,
         line: Int,
         tabSize: Int = 4,
-        mode: Mode = Mode.KEEP,
+        columns: Columns = Columns.EXISTING,
+        rows: Rows = Rows.DISAGREEING,
+        style: Style = Style(),
     ): List<Edit> {
         val lines = text.lines()
         if (line !in lines.indices) return emptyList()
@@ -155,14 +183,14 @@ object VhdlAlignment {
         val anchor = rowOf(lines, line) ?: return emptyList()
         val run = runAround(lines, anchor)
 
-        // A lone row has nothing to line up with, so keeping leaves it
-        // alone: padding it would only add trailing space. It can still
-        // carry width it no longer needs, though -- deleting every other
-        // port in a clause leaves exactly that -- so computing the column
-        // is still worth doing, and closes it up.
-        if (run.size < 2 && mode == Mode.KEEP) return emptyList()
+        // A lone row has nothing to line up with, so padding it would add
+        // trailing space and nothing else. It can still carry width it no
+        // longer needs, though -- deleting every other port in a clause
+        // leaves exactly that -- so a caller reaching every row closes it
+        // up rather than passing over it.
+        if (run.size < 2 && rows == Rows.DISAGREEING) return emptyList()
 
-        return align(run, tabSize, mode)
+        return align(run, tabSize, columns, rows, style)
     }
 
     /**
@@ -174,7 +202,9 @@ object VhdlAlignment {
         from: Int,
         to: Int,
         tabSize: Int = 4,
-        mode: Mode = Mode.KEEP,
+        columns: Columns = Columns.EXISTING,
+        rows: Rows = Rows.DISAGREEING,
+        style: Style = Style(),
     ): List<Edit> {
         val lines = text.lines()
         val edits = ArrayList<Edit>()
@@ -192,33 +222,48 @@ object VhdlAlignment {
             // the walk cannot stall on a row it has already handled.
             val run = runAround(lines, row)
             val selected = run.filter { it.line in from..last }
-            // As above: a lone row is left alone when keeping, and closed
-            // up when computing.
-            val enough = if (mode == Mode.KEEP) 2 else 1
-            if (selected.size >= enough) edits += align(selected, tabSize, mode)
+            // As above: a lone row is passed over by a caller changing
+            // only what disagrees, and closed up by one reaching every row.
+            val enough = if (rows == Rows.DISAGREEING) 2 else 1
+            if (selected.size >= enough) {
+                edits += align(selected, tabSize, columns, rows, style)
+            }
             at = maxOf(run.last().line, at) + 1
         }
         return edits
     }
 
-    private fun align(run: List<Row>, tabSize: Int, mode: Mode): List<Edit> {
+    private fun align(
+        run: List<Row>,
+        tabSize: Int,
+        columns: Columns,
+        rows: Rows,
+        style: Style,
+    ): List<Edit> {
         // A run whose anchors already stand in shared columns is settled
         // work, whatever its gaps look like -- a glued `x<=` or a
-        // double-spaced `:  in` included. Left alone by rule, not because
-        // the arithmetic below happens to reproduce it.
-        if (mode == Mode.KEEP && isSettled(run, tabSize)) return emptyList()
+        // double-spaced `:  in` included. A caller changing only what
+        // disagrees leaves it by rule, not because the arithmetic below
+        // happens to reproduce it. Note this is independent of where a
+        // column would come from: a caller may well want this one's own
+        // style and still not want settled code touched.
+        if (rows == Rows.DISAGREEING && isSettled(run, tabSize)) return emptyList()
 
         val observed = run.map { observedSlots(it, tabSize) }
 
         val slots = IntArray(run.first().cells.size) { column ->
             val required = run.maxOf { displayWidth(it.cells[column].content, tabSize) }
-            val gap = if (run.first().cells[column].anchor == COMMENT_ANCHOR) COMMENT_GAP else 1
+            val gap = if (run.first().cells[column].anchor == COMMENT_ANCHOR) {
+                style.commentGap
+            } else {
+                style.operatorGap
+            }
 
             // A strict majority of rows already putting this anchor in one
             // column is a convention; two rows that disagree have none. The
             // majority column is kept only while the content fits under it,
             // so a name that has outgrown the old column still widens it.
-            val majority = if (mode == Mode.KEEP) {
+            val majority = if (columns == Columns.EXISTING) {
                 observed.map { it[column] }
                     .groupingBy { it }.eachCount()
                     .filter { it.value * 2 > run.size }

@@ -20,17 +20,14 @@ import dev.vhdltoolkit.VhdlLanguage
  * neighbouring lines sharing that shape decide how far the run reaches. A
  * selection aligns every run inside it.
  *
- * Two of them, differing only in [mode]. Pressing the shortcut computes the
- * narrowest column that fits, because pointing at a group and asking for it
- * to be aligned is a direct request about that group -- including when the
- * column is only wide because the longest name in it has just been deleted.
- * The second action keeps columns the group already shares, for when the
- * existing ones are wanted. Reformat Code keeps them too; see
+ * Pointing at a group and asking for it to be aligned is a direct request
+ * about that group, so this computes the narrowest column that fits and
+ * reaches every row -- including a column left wide only because the
+ * longest name in the group has just been deleted, and a row left standing
+ * alone. Reformat Code asks for something gentler; see
  * [VhdlPostFormatProcessor].
  */
-sealed class VhdlAlignActionBase : AnAction() {
-
-    protected abstract val mode: VhdlAlignment.Mode
+class VhdlAlignAction : AnAction() {
 
     override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
@@ -56,19 +53,21 @@ sealed class VhdlAlignActionBase : AnAction() {
                 from = document.getLineNumber(selection.selectionStart),
                 to = document.getLineNumber(selection.selectionEnd),
                 tabSize = tabSize,
-                mode = mode,
+                columns = VhdlAlignment.Columns.COMPUTED,
+                rows = VhdlAlignment.Rows.ANY,
             )
         } else {
             VhdlAlignment.alignAround(
                 text = document.charsSequence,
                 line = document.getLineNumber(editor.caretModel.offset),
                 tabSize = tabSize,
-                mode = mode,
+                columns = VhdlAlignment.Columns.COMPUTED,
+                rows = VhdlAlignment.Rows.ANY,
             )
         }
         if (edits.isEmpty()) return
 
-        WriteCommandAction.runWriteCommandAction(project, templatePresentation.text ?: NAME, null, {
+        WriteCommandAction.runWriteCommandAction(project, NAME, null, {
             applyEdits(document, edits)
         }, file)
     }
@@ -77,7 +76,7 @@ sealed class VhdlAlignActionBase : AnAction() {
         runCatching { CodeStyle.getIndentOptions(project, document).TAB_SIZE }
             .getOrNull()?.takeIf { it > 0 } ?: VhdlLineIndentProvider.DEFAULT_INDENT
 
-    protected companion object {
+    private companion object {
         const val NAME = "Align VHDL Columns"
 
         /**
@@ -95,21 +94,4 @@ sealed class VhdlAlignActionBase : AnAction() {
             }
         }
     }
-}
-
-/**
- * The shortcut. Computes the column, so a group keeps no more width than
- * its longest remaining name needs.
- */
-class VhdlAlignAction : VhdlAlignActionBase() {
-    override val mode = VhdlAlignment.Mode.TIGHTEN
-}
-
-/**
- * For when the columns a group already shares are the ones wanted -- a
- * roomy port clause left wide on purpose, or a file whose spacing is not
- * this one's to change.
- */
-class VhdlAlignKeepAction : VhdlAlignActionBase() {
-    override val mode = VhdlAlignment.Mode.KEEP
 }
