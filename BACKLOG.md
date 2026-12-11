@@ -1,0 +1,86 @@
+# Backlog
+
+Known problems and missing features, numbered so they can be referred to
+without re-describing them. Numbers are never reused.
+
+Status: **open** · **done** · **partly** (some of it landed, the rest named).
+
+## Ships broken
+
+| # | Item | Status |
+| --- | --- | --- |
+| 1 | Bundled language server may never reach users — binaries stage to `VHDL Toolkit/vhdl_ls/`, plugin directory may be `vhdl-toolkit`. Unverified: inspect a built zip, or check whether diagnostics work with no `vhdl_ls` on `PATH` | open |
+| 2 | Sigasi falsely advertised in `plugin.xml` | done |
+| 3 | `context work.stdctx;` inserts `end context work;` | open |
+| 4 | Tcl quoting wrong on Windows | open |
+| 19 | Loops opened unguarded — wrong column for `end loop;`, no end-check, no label. Alignment half fixed with the label rule; indentation half still open | partly |
+| 24 | Navigation does not work. Go to definition reports "Cannot find declaration to go to" while hover resolves the same name, so VHDL-LS has the location and the IDE never uses it. Find references and rename share the integration. One lead: JetBrains' LSP docs require `<depends>com.intellij.modules.ultimate</depends>`, which `plugin.xml` does not declare — unconfirmed as the cause | open |
+
+## Error analysis
+
+This is a loop, not a task. The plugin reports clean on code that is not;
+each case found while writing VHDL should be captured and kept. Worth
+building the capture mechanism rather than trying to close the gap in one
+pass.
+
+| # | Item | Status |
+| --- | --- | --- |
+| 23 | Plugin reports clean on code that is not — close the gap against GHDL lint | open |
+| 5 | Cascade matching pinned to VHDL-LS wording | open |
+| 6 | Absent context clause not collapsed | open |
+| 7 | — absorbed into 23 | — |
+
+## Formatting
+
+| # | Item | Status |
+| --- | --- | --- |
+| 10 | Reformat Code does not reindent. It aligns columns only | open |
+| 11 | A port without a mode splits an alignment run — different shape, so the run stops. By design, but unsettled | open |
+| 21 | Investigate alignment correctness on real files | done — 762 files, four corpora, seven properties |
+| 22 | Whole-file cleanup. Reformat Code aligns conservatively; the named Normalize action is not built | partly |
+| 25 | One wrong indent strands every row after it in a clause. The misindented row leaves the run, and rows below it are left alone. Proposed fix: indent by majority — collect past an indent change, pull a minority indent to the majority, split only when there is no majority | open |
+
+## Missing
+
+| # | Item | Status |
+| --- | --- | --- |
+| 8 | `use ieee.` does not complete package names | open |
+| 9 | No `CONTEXT` kind in `VhdlDesignUnits`, so a declared context is not offered in completion | open |
+| 17 | Rename refactoring of our own (currently VHDL-LS only, and see 24) | open |
+| 18 | Occurrence highlighting — clicking a name does not highlight its other uses | open |
+
+## Hygiene
+
+| # | Item | Status |
+| --- | --- | --- |
+| 12 | Stale roadmap in `plugin.xml` | done |
+| 13 | `verifyPlugin` never verified | open |
+| 14 | Toolchain cannot target 2026.x | open |
+| 15 | Version stuck at 0.13.0 | done — 0.14.0 |
+| 20 | `$default` keyboard shortcut does not reach derived keymaps | open |
+| 26 | No `CHANGELOG.md` and no `<change-notes>`, so a version bump records nothing | open |
+
+## Unresolved
+
+| # | Item | Status |
+| --- | --- | --- |
+| 16 | `messaround` reported no library mapping after regenerating | open |
+
+## Fixed on the formatting branch
+
+Found by running the aligner over four open-source projects, or by testing
+in the editor. Kept here because each is a rule with a reason, and the
+reasons are easy to undo by accident.
+
+- Interior tabs are left alone — a tab's width moves with the column it
+  lands on, so a column built over one never settles
+- Label colons are not columns — `my_proc : process`, `ReadLoop : loop`,
+  `u1 : entity work.counter`
+- A line opening with its operator is a continuation, not a row. It used to
+  ratchet: the operator moved 12 columns right on every pass, without end
+- Text after the last anchor keeps its spacing, so hand-aligned operands
+  survive
+- A run never crosses a change of indent, so the `<=` of a comparison does
+  not pair with the `<=` of an assignment nested under it
+- A column no remaining name needs is closed up when the column is computed
+  (`Ctrl+Alt+A`), including when only one row is left
