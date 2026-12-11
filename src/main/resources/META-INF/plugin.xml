@@ -35,7 +35,7 @@
         what is genuinely out of line rather than reflowing code that was already tidy.</p>
         <p>Constraints files (<code>.xdc</code>) are highlighted too: constraint commands,
         property names, option switches and Tcl substitution.</p>
-        <p>See FEATURES.md in the repository for everything the plugin provides, and what it does
+        <p>See features.md in the repository for everything the plugin provides, and what it does
         not do yet.</p>
     ]]></description>
 
