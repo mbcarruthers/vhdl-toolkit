@@ -261,7 +261,58 @@ object VhdlBlockStructure {
         }
         if (lineStartsWith == ")") return frame.headerColumn
 
+        // Pressing Enter has to choose a column before anyone knows what the
+        // next word will be, and inside a case alternative the honest answer
+        // depends on how the alternative was written.
+        //
+        //     when '0' =>            an empty alternative: a statement comes
+        //                            next, every time in four corpora
+        //
+        //     when '0' => y <= a;    a finished one: what comes next is
+        //                            another `when` or the `end`, in 65% to
+        //                            100% of the four corpora
+        //
+        // Guessing a statement in the second case was wrong far more often
+        // than not, and the line visibly jumped left as soon as `when` was
+        // typed. Guessing the alternative's own column removes that jump for
+        // the style that suffers it, and leaves the empty-body case alone.
+        if (lineStartsWith == null &&
+            frame.construct == Construct.WHEN &&
+            alternativeHasInlineBody(text, frame.openOffset)
+        ) {
+            return frame.headerColumn
+        }
+
         return frame.headerColumn + indentSize
+    }
+
+    /**
+     * Whether the alternative opened at [whenOffset] is finished on its own
+     * line, which a `;` says plainly.
+     *
+     * Looking for a statement after the `=>` would be the obvious test, and
+     * it fails on exactly the code an editor sees most: half-written. An
+     * alternative missing its arrow is wrong VHDL and the language server
+     * says so, but the line should not also jump about while it is being
+     * repaired. A semicolon settles it either way.
+     */
+    private fun alternativeHasInlineBody(text: CharSequence, whenOffset: Int): Boolean {
+        var i = whenOffset
+        while (i < text.length && text[i] != '\n') {
+            when {
+                // A comment ends the line's code.
+                text[i] == '-' && i + 1 < text.length && text[i + 1] == '-' -> return false
+                // `when ';' =>` is legal, so step over character literals.
+                text[i] == '\'' && i + 2 < text.length && text[i + 2] == '\'' -> i += 2
+                text[i] == '"' -> {
+                    i++
+                    while (i < text.length && text[i] != '"' && text[i] != '\n') i++
+                }
+                text[i] == ';' -> return true
+            }
+            i++
+        }
+        return false
     }
 
     /**

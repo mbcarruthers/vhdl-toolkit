@@ -40,7 +40,7 @@ pass.
 | 21 | Investigate alignment correctness on real files | done — 762 files, four corpora, seven properties |
 | 22 | Whole-file cleanup. Reformat Code aligns conservatively; the named Normalize action is not built | partly |
 | 25 | One wrong indent strands every row after it in a clause. The misindented row leaves the run, and rows below it are left alone. Proposed fix: indent by majority — collect past an indent change, pull a minority indent to the majority, split only when there is no majority | open |
-| 27 | A `when` line jumps. It is indented one way while being typed, then snaps back to a different column on Enter. Whichever column is right, the line should go there once and stay — two handlers are disagreeing, and the correction is visible | open |
+| 27 | A `when` line jumped: indented one way while typed, then snapping back on Enter. Enter has to choose a column before the word is known, so the guess was measured — after a finished alternative the next line is another `when` or the `end` in 65% to 100% of four projects, and after an empty one it is a statement every time | done |
 | 29 | Inside a `case`, successive alternatives drift right. `Y <= '1' when '1';` lands one level in, and the line after it lands several columns further out again, roughly under the content of the line above rather than beside it | open |
 
 Items 19, 27 and 29 are three sightings of one shape: the indent of a new

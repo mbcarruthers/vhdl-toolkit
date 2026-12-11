@@ -85,6 +85,33 @@ class VhdlWhenIndentTest {
     }
 
     /**
+     * Pressing Enter has to choose a column before anyone knows what word is
+     * coming, and inside a case the answer depends on how the alternative
+     * was written. An empty one is always followed by a statement; a
+     * finished one is followed by another `when` or the `end` in 65% to 100%
+     * of four open-source projects. Guessing a statement for both made the
+     * line visibly jump left as soon as `when` was typed.
+     */
+    @Test
+    fun enterAfterAFinishedAlternativeExpectsAnother() {
+        val head = "architecture a of b is\nbegin\n    process (x)\n    begin\n        case c is\n"
+        fun onEnter(body: String) =
+            VhdlBlockStructure.indentFor(head + body, (head + body).length, 4, null)
+
+        // Finished: the next line is most likely another alternative.
+        assertEquals(12, onEnter("            when '0' => y <= a;\n"))
+        // Missing its arrow is wrong VHDL, but the line should not jump
+        // about while it is being repaired.
+        assertEquals(12, onEnter("            when '0' y <= a;\n"))
+        // Empty: a statement comes next, in every file measured.
+        assertEquals(16, onEnter("            when '0' =>\n"))
+        assertEquals(16, onEnter("            when '0' => -- a note\n"))
+        // A semicolon that is only a choice decides nothing.
+        assertEquals(16, onEnter("            when ';' =>\n"))
+        assertEquals(16, onEnter("            when \"a;b\" =>\n"))
+    }
+
+    /**
      * Whichever style is chosen, what sits inside an alternative is measured
      * from the `when` as written, so a file formatted either way stays
      * self-consistent.
