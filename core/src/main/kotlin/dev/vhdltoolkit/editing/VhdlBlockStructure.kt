@@ -533,14 +533,24 @@ object VhdlBlockStructure {
     }
 
     /** Where the construct's line effectively begins, so closers can line up. */
+    /**
+     * Where a construct's header begins: the first thing on the line the
+     * opening keyword sits on.
+     *
+     * Not the keyword's own column. A keyword that opens a construct is
+     * usually the first word on its line -- `if`, `process`, `architecture`
+     * -- so the two were the same and the difference never showed. They
+     * part company whenever the keyword arrives later: `while ... loop`
+     * and `for ... loop` carry theirs at the end of the line, and anchoring
+     * there pushed the body out under the word `loop`. A label used to be
+     * handled by backing up two tokens, which was this same problem patched
+     * in one place; the line's own start covers that and every other case.
+     */
     private fun lineKeywordStart(tokens: List<Tok>, i: Int, text: CharSequence): Int {
-        val label = tokens.getOrNull(i - 2)
-        val colon = tokens.getOrNull(i - 1)
-        return if (colon?.lower == ":" && label != null && onSameLine(text, label.start, tokens[i].start)) {
-            label.start
-        } else {
-            tokens[i].start
-        }
+        var start = tokens[i].start
+        while (start > 0 && text[start - 1] != '\n') start--
+        while (start < text.length && (text[start] == ' ' || text[start] == '\t')) start++
+        return start
     }
 
     private fun onSameLine(text: CharSequence, a: Int, b: Int): Boolean =
