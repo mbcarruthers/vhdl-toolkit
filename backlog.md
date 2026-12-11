@@ -73,6 +73,42 @@ Worth treating as one bug until proven otherwise.
 | # | Item | Status |
 | --- | --- | --- |
 | 16 | `messaround` reported no library mapping after regenerating | open |
+| 30 | Style settings are application-level (`@Service(Service.Level.APP)`), so `indentWhenInCase`, `endStyle` and the caret spots are shared by every project. Style learned from one project would leak into the others. Per-project settings live on the Code Style page | open |
+
+## Style inference — where it got to
+
+Paused after step 3, deliberately, with nothing half-built: the defaults are
+unchanged and verified byte-identical across 762 files.
+
+**Done.** The aligner takes a `Style` instead of holding constants. The
+harness can search: it formats a project with every candidate style and
+keeps the one that changes it least — the approach whatstyle, unformat and
+clang-unformat all use. Ours can be exhaustive rather than heuristic because
+the style surface is two numbers and a flag, not clang-format's 150 options.
+
+**What the four corpora said.**
+
+| | finding |
+| --- | --- |
+| Space before an operator | 1, unanimously. Not worth a setting |
+| Trailing comments in a column | **No, unanimously.** We do it; nobody else does |
+| Comment gap, when aligned | 1 in three of four projects; we default to 2 |
+| Where a run starts and stops | not inferable — and it is 60–70% of what is left |
+
+Switching the comment column off took neorv32 from 9.37% of lines changed
+to 3.64%. What remains is almost entirely padding before `:`, which is the
+run-boundary question (item 11), not a number any search can find.
+
+**The two defaults this implies are deliberately unchanged**, because they
+decide how the plugin writes code for someone with no settings, which is a
+different question from what other projects happen to do.
+
+**Step 4, when it resumes.** A `VhdlCodeStyleSettings` holding
+`ALIGN_TRAILING_COMMENTS` and `COMMENT_GAP`, shown on the Code Style page
+that already exists, read by the align action and the post-format
+processor. It has to be that page rather than `VhdlSettings`: see item 30.
+Then a Tools action that fills them in by scanning, reusing the search —
+which should move from the harness into `core` so both share one copy.
 
 ## Fixed on the formatting branch
 
