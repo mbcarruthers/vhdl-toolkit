@@ -167,11 +167,31 @@ object VhdlBlockStructure {
                 // `elsif`/`else` continue the current `if` rather than nesting.
                 "elsif", "else" -> Unit
 
-                "when" -> {
+                // Only the `when` that opens a case alternative, which is
+                // the one standing at the head of its line. VHDL spends the
+                // word four ways and three of them are inside a statement
+                // that has already begun:
+                //
+                //     y <= a when b else c;        conditional assignment
+                //     with s select y <= a when x; selected assignment
+                //     exit when done;              and `next when`
+                //     when "00" =>                 the alternative
+                //
+                // Treating any of the first three as an alternative opened
+                // a frame that nothing ever closed, so everything after it
+                // drifted further right.
+                "when" -> if (lineKeywordStart(tokens, i, text) == token.start) {
                     // A new alternative replaces the previous one.
                     if (frames.lastOrNull()?.construct == Construct.WHEN) frames.removeAt(frames.size - 1)
                     if (frames.lastOrNull()?.construct == Construct.CASE) {
-                        frames.add(Frame(Construct.WHEN, null, null, columnOf(text, token.start, tabSize), token.start))
+                        frames.add(
+                            Frame(
+                                Construct.WHEN, null, null,
+                                // From the line, as every other construct is.
+                                columnOf(text, lineKeywordStart(tokens, i, text), tabSize),
+                                token.start,
+                            ),
+                        )
                     }
                 }
 

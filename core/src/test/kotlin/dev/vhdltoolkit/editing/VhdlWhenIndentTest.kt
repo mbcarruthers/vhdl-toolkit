@@ -46,6 +46,45 @@ class VhdlWhenIndentTest {
     }
 
     /**
+     * VHDL spends `when` four ways and only one opens an alternative. The
+     * other three sit inside a statement already under way, and treating
+     * one of them as an alternative opened a frame nothing ever closed —
+     * so every line after it drifted further right.
+     *
+     * The one that opens an alternative is the one standing at the head of
+     * its line; the others always have something in front of them.
+     */
+    @Test
+    fun onlyAnAlternativeOpensAnAlternative() {
+        val head = "architecture a of b is\nbegin\n"
+        fun indent(body: String, startsWith: String? = null): Int {
+            val text = head + body
+            return VhdlBlockStructure.indentFor(text, text.length, 4, startsWith)
+        }
+
+        // A conditional assignment, inside a case, carrying `when`.
+        assertEquals(8, indent("    case s is\n        y <= '1' when '1';\n"))
+        // The same outside one, and a selected assignment.
+        assertEquals(4, indent("    y <= a when b else c;\n"))
+        assertEquals(4, indent("    with s select y <= a when \"00\",\n"))
+
+        // `exit when` and `next when` must leave the alternative they are
+        // written inside standing.
+        for (word in listOf("exit", "next")) {
+            assertEquals(
+                word,
+                12,
+                indent("    case s is\n        when \"00\" =>\n            $word when done;\n"),
+            )
+        }
+
+        // And a real alternative still opens, and still closes.
+        assertEquals(12, indent("    case s is\n        when \"00\" =>\n"))
+        assertEquals(8, indent("    case s is\n        when \"00\" =>\n            y <= a;\n", "when"))
+        assertEquals(4, indent("    case s is\n        when \"00\" =>\n            y <= a;\n", "end"))
+    }
+
+    /**
      * Whichever style is chosen, what sits inside an alternative is measured
      * from the `when` as written, so a file formatted either way stays
      * self-consistent.
