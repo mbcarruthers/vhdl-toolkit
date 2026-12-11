@@ -39,6 +39,28 @@
         not do yet.</p>
     ]]></description>
 
+    <change-notes><![CDATA[
+        <h3>0.14.0 — formatting</h3>
+        <ul>
+            <li><b>Align columns</b> with <code>Ctrl+Alt+A</code>: ports, generics, declarations,
+                port maps, case alternatives and assignments, with a column for port modes.</li>
+            <li><b>Reformat Code no longer reflows a tidy file.</b> It keeps any column a group
+                already shares and changes only groups that disagree with themselves.</li>
+            <li>Tab-aligned code, labels such as <code>ReadLoop : loop</code>, and wrapped lines
+                beginning with their operator are left alone. The last of these used to move the
+                operator twelve columns right on every pass.</li>
+            <li><b>Indentation no longer drifts.</b> A construct is measured from the start of its
+                line rather than the column of the keyword that opened it, so a loop body no longer
+                lands under the word <code>loop</code>.</li>
+            <li><code>when</code> opens a case alternative only when it starts the line, so
+                <code>y &lt;= a when b</code>, <code>with s select</code> and <code>exit when</code>
+                no longer push everything after them to the right.</li>
+            <li>Sigasi project support is no longer advertised; it never existed. Go to definition,
+                find references and rename are no longer listed as working, because they are not.</li>
+        </ul>
+        <p>See changelog.md for the whole of it.</p>
+    ]]></change-notes>
+
     <depends>com.intellij.modules.platform</depends>
     <!-- The language server needs this module, and nothing else does.
          Declared optional so that an IDE without it loses diagnostics and
