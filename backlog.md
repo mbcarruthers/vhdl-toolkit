@@ -13,7 +13,8 @@ Status: **open** · **done** · **partly** (some of it landed, the rest named).
 | 2 | Sigasi falsely advertised in `plugin.xml` | done |
 | 3 | `context work.stdctx;` inserts `end context work;` | open |
 | 4 | Tcl quoting wrong on Windows | open |
-| 19 | Loops opened unguarded — wrong column for `end loop;`, no end-check, no label. Alignment half fixed with the label rule; indentation half still open | partly |
+| 19 | Loops opened unguarded — wrong column for `end loop;`, no end-check, no label. Alignment half fixed with the label rule; indentation half still open. The body runs away: inside `while not StopClock loop` the statements land around the column of the word `loop` rather than one level in, and `end loop;` sits in a third column of its own | partly |
+| 28 | `end process` lowercases the label. A process declared `ClockGenerator : process` closes as `end process clockgenerator;`. VHDL does not care, but the author wrote it one way and the editor answers in another | open |
 | 24 | Navigation does not work. Go to definition reports "Cannot find declaration to go to" while hover resolves the same name, so VHDL-LS has the location and the IDE never uses it. Find references and rename share the integration. One lead: JetBrains' LSP docs require `<depends>com.intellij.modules.ultimate</depends>`, which `plugin.xml` does not declare — unconfirmed as the cause | open |
 
 ## Error analysis
@@ -39,6 +40,13 @@ pass.
 | 21 | Investigate alignment correctness on real files | done — 762 files, four corpora, seven properties |
 | 22 | Whole-file cleanup. Reformat Code aligns conservatively; the named Normalize action is not built | partly |
 | 25 | One wrong indent strands every row after it in a clause. The misindented row leaves the run, and rows below it are left alone. Proposed fix: indent by majority — collect past an indent change, pull a minority indent to the majority, split only when there is no majority | open |
+| 27 | A `when` line jumps. It is indented one way while being typed, then snaps back to a different column on Enter. Whichever column is right, the line should go there once and stay — two handlers are disagreeing, and the correction is visible | open |
+| 29 | Inside a `case`, successive alternatives drift right. `Y <= '1' when '1';` lands one level in, and the line after it lands several columns further out again, roughly under the content of the line above rather than beside it | open |
+
+Items 19, 27 and 29 are three sightings of one shape: the indent of a new
+line is taken from what the line above *contains* rather than from how deep
+the construct is, so each line in a body starts further right than the last.
+Worth treating as one bug until proven otherwise.
 
 ## Missing
 
