@@ -90,6 +90,13 @@ object VhdlAlignment {
     data class Style(
         val commentGap: Int = 2,
         val operatorGap: Int = 1,
+        /**
+         * Whether a trailing comment gets a column of its own. Switched off,
+         * each comment stays exactly where its author left it, and only the
+         * code in front of it is lined up. Real projects split on this: it
+         * is a bigger difference between house styles than any gap width.
+         */
+        val alignComments: Boolean = true,
     )
 
     /**
@@ -180,8 +187,8 @@ object VhdlAlignment {
         val lines = text.lines()
         if (line !in lines.indices) return emptyList()
 
-        val anchor = rowOf(lines, line) ?: return emptyList()
-        val run = runAround(lines, anchor)
+        val anchor = rowOf(lines, line, style) ?: return emptyList()
+        val run = runAround(lines, anchor, style)
 
         // A lone row has nothing to line up with, so padding it would add
         // trailing space and nothing else. It can still carry width it no
@@ -212,7 +219,7 @@ object VhdlAlignment {
         val last = to.coerceAtMost(lines.lastIndex)
 
         while (at <= last) {
-            val row = rowOf(lines, at)
+            val row = rowOf(lines, at, style)
             if (row == null) {
                 at++
                 continue
@@ -220,7 +227,7 @@ object VhdlAlignment {
             // The run may reach outside the selection; only its rows inside
             // are rewritten, but the whole of it decides where to resume so
             // the walk cannot stall on a row it has already handled.
-            val run = runAround(lines, row)
+            val run = runAround(lines, row, style)
             val selected = run.filter { it.line in from..last }
             // As above: a lone row is passed over by a caller changing
             // only what disagrees, and closed up by one reaching every row.
@@ -333,7 +340,7 @@ object VhdlAlignment {
     // -------------------------------------------------------------- reading
 
     /** The run of rows sharing [seed]'s shape, with [seed] inside it. */
-    private fun runAround(lines: List<String>, seed: Row): List<Row> {
+    private fun runAround(lines: List<String>, seed: Row, style: Style): List<Row> {
         val run = ArrayDeque<Row>()
         run.add(seed)
 
@@ -353,7 +360,7 @@ object VhdlAlignment {
                     continue
                 }
 
-                val row = rowOf(lines, at) ?: break
+                val row = rowOf(lines, at, style) ?: break
                 if (row.shape != seed.shape) break
 
                 // Indent is the structure a flat token tree has. A column
@@ -370,7 +377,7 @@ object VhdlAlignment {
     }
 
     /** Splits a line into cells, or null when it carries no anchor. */
-    fun rowOf(lines: List<String>, line: Int): Row? {
+    fun rowOf(lines: List<String>, line: Int, style: Style = Style()): Row? {
         if (line !in lines.indices) return null
         val text = lines[line]
         if (text.isBlank() || isCommentOnly(text)) return null
@@ -438,7 +445,7 @@ object VhdlAlignment {
                     }
                 }
 
-                token.kind == VhdlTokenizer.Kind.LINE_COMMENT -> {
+                token.kind == VhdlTokenizer.Kind.LINE_COMMENT && style.alignComments -> {
                     // Only the marker anchors; the comment's own text is tail.
                     val start = contentStartFrom(cellStart)
                     cells += Cell(
