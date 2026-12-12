@@ -33,6 +33,35 @@ class VhdlBlockStructureTest {
         assertEquals(4, indent("entity foo is\n|"))
     }
 
+    /**
+     * A construct is measured from the start of the line its header is on,
+     * never from the column of the keyword that opened it.
+     *
+     * For `if`, `process` and most others the keyword is the first word on
+     * the line, so the two agree and the difference stays hidden. A loop
+     * carries its keyword at the end of the line, and measuring from there
+     * pushed the whole body out under the word `loop` — and `end loop;`
+     * into a third column of its own.
+     */
+    @Test
+    fun aLoopBodyIsMeasuredFromTheLineNotTheKeyword() {
+        assertEquals(8, indent("begin\n    for i in 0 to 3 loop\n|"))
+        assertEquals(8, indent("begin\n    while not done loop\n|"))
+        assertEquals(12, indent("    begin\n        while not done loop\n|"))
+    }
+
+    @Test
+    fun aLoopEndLinesUpWithTheLineThatOpenedIt() {
+        assertEquals(4, indent("begin\n    for i in 0 to 3 loop\n        x := 1;\n|", "end"))
+    }
+
+    /** The label case, which used to be the one place this was handled. */
+    @Test
+    fun aLabelledConstructIsMeasuredFromItsLabel() {
+        assertEquals(8, indent("architecture a of b is\nbegin\n    gen : for i in 0 to 3 generate\n|"))
+        assertEquals(8, indent("architecture a of b is\nbegin\n    p : process (clk)\n|"))
+    }
+
     @Test
     fun portListIndentsInsideTheEntity() {
         assertEquals(8, indent("entity foo is\n    port (\n|"))

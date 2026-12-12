@@ -11,15 +11,15 @@
             <li>Semantic colouring: types, design units, libraries, packages, subprogram calls,
                 labels, declared objects and attributes each get their own colour, customizable
                 under Settings | Editor | Color Scheme | VHDL</li>
-            <li>Live diagnostics, go to definition, find references, completion, hover and rename via VHDL-LS</li>
+            <li>Live diagnostics, completion and hover via VHDL-LS</li>
             <li>Comment/uncomment with <code>--</code>, parenthesis matching</li>
             <li>VHDL-LS binary bundled for Linux and Windows x86_64; other platforms use <code>vhdl_ls</code> from PATH</li>
         </ul>
-        <p><b>Vivado and Sigasi projects configure themselves.</b> Open a directory containing a
-        Vivado <code>.xpr</code> or a Sigasi <code>.library_mapping.xml</code> and the plugin offers
-        to derive <code>vhdl_ls.toml</code> from it — filesets, per-file libraries and the project
-        default library included — then keeps it in step as the project file changes. Run it again
-        any time from <b>Tools | Sync VHDL Library Mapping</b>.</p>
+        <p><b>Projects configure themselves.</b> Open a directory containing a Vivado
+        <code>.xpr</code>, a project Tcl script, an HDL file list or simply VHDL sources, and the
+        plugin offers to derive <code>vhdl_ls.toml</code> from it — filesets, per-file libraries and
+        the project default library included — then keeps it in step as the project file changes.
+        Run it again any time from <b>Tools | Sync VHDL Library Mapping</b>.</p>
         <p><b>Problems wait for you to stop typing.</b> The language server re-checks the file on
         every keystroke, so an unfinished line is reported as an error while it is still being
         written. Diagnostics are held until typing pauses, the way the IDE treats its own
@@ -29,11 +29,37 @@
         bury the real one. The plugin reconstructs the causal chain and reports only the root
         cause, noting how many other errors follow from it. Toggle it under
         <b>Settings | Languages &amp; Frameworks | VHDL Toolkit</b>.</p>
+        <p><b>Columns line up on request.</b> <code>Ctrl+Alt+A</code> lines up ports, generics,
+        declarations, port maps, case alternatives and assignments around the caret. Reformat Code
+        does the same across a file, but keeps any column a group already shares, so it changes only
+        what is genuinely out of line rather than reflowing code that was already tidy.</p>
         <p>Constraints files (<code>.xdc</code>) are highlighted too: constraint commands,
         property names, option switches and Tcl substitution.</p>
-        <p>Roadmap: smart <code>end</code> completion, vendor libraries (unisim/xpm),
-        and taming cascaded diagnostics.</p>
+        <p>See features.md in the repository for everything the plugin provides, and what it does
+        not do yet.</p>
     ]]></description>
+
+    <change-notes><![CDATA[
+        <h3>0.14.0 — formatting</h3>
+        <ul>
+            <li><b>Align columns</b> with <code>Ctrl+Alt+A</code>: ports, generics, declarations,
+                port maps, case alternatives and assignments, with a column for port modes.</li>
+            <li><b>Reformat Code no longer reflows a tidy file.</b> It keeps any column a group
+                already shares and changes only groups that disagree with themselves.</li>
+            <li>Tab-aligned code, labels such as <code>ReadLoop : loop</code>, and wrapped lines
+                beginning with their operator are left alone. The last of these used to move the
+                operator twelve columns right on every pass.</li>
+            <li><b>Indentation no longer drifts.</b> A construct is measured from the start of its
+                line rather than the column of the keyword that opened it, so a loop body no longer
+                lands under the word <code>loop</code>.</li>
+            <li><code>when</code> opens a case alternative only when it starts the line, so
+                <code>y &lt;= a when b</code>, <code>with s select</code> and <code>exit when</code>
+                no longer push everything after them to the right.</li>
+            <li>Sigasi project support is no longer advertised; it never existed. Go to definition,
+                find references and rename are no longer listed as working, because they are not.</li>
+        </ul>
+        <p>See changelog.md for the whole of it.</p>
+    ]]></change-notes>
 
     <depends>com.intellij.modules.platform</depends>
     <!-- The language server needs this module, and nothing else does.
@@ -79,6 +105,11 @@
         <codeInsight.lineMarkerProvider
             language="VHDL"
             implementationClass="dev.vhdltoolkit.navigation.VhdlLineMarkerProvider"/>
+        <!-- Reformat Code has no formatting model to run through, there
+             being no VHDL parser. A post-format processor is the way to give
+             the shortcut something to do. -->
+        <postFormatProcessor
+            implementation="dev.vhdltoolkit.editing.VhdlPostFormatProcessor"/>
         <langCodeStyleSettingsProvider
             implementation="dev.vhdltoolkit.editing.VhdlCodeStyleSettingsProvider"/>
 
@@ -126,10 +157,18 @@
 
     <actions>
         <action
+            id="dev.vhdltoolkit.AlignColumns"
+            class="dev.vhdltoolkit.editing.VhdlAlignAction"
+            text="Align VHDL Columns"
+            description="Line up declarations, associations and assignments, computing the column">
+            <add-to-group group-id="CodeFormatGroup" anchor="last"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt A"/>
+        </action>
+        <action
             id="dev.vhdltoolkit.SyncVhdlMapping"
             class="dev.vhdltoolkit.project.SyncVhdlMappingAction"
             text="Sync VHDL Library Mapping"
-            description="Regenerate vhdl_ls.toml from the Vivado or Sigasi project file">
+            description="Regenerate vhdl_ls.toml from the project's own files">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
     </actions>

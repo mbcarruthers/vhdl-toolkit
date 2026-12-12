@@ -167,11 +167,31 @@ object VhdlBlockStructure {
                 // `elsif`/`else` continue the current `if` rather than nesting.
                 "elsif", "else" -> Unit
 
-                "when" -> {
+                // Only the `when` that opens a case alternative, which is
+                // the one standing at the head of its line. VHDL spends the
+                // word four ways and three of them are inside a statement
+                // that has already begun:
+                //
+                //     y <= a when b else c;        conditional assignment
+                //     with s select y <= a when x; selected assignment
+                //     exit when done;              and `next when`
+                //     when "00" =>                 the alternative
+                //
+                // Treating any of the first three as an alternative opened
+                // a frame that nothing ever closed, so everything after it
+                // drifted further right.
+                "when" -> if (lineKeywordStart(tokens, i, text) == token.start) {
                     // A new alternative replaces the previous one.
                     if (frames.lastOrNull()?.construct == Construct.WHEN) frames.removeAt(frames.size - 1)
                     if (frames.lastOrNull()?.construct == Construct.CASE) {
-                        frames.add(Frame(Construct.WHEN, null, null, columnOf(text, token.start, tabSize), token.start))
+                        frames.add(
+                            Frame(
+                                Construct.WHEN, null, null,
+                                // From the line, as every other construct is.
+                                columnOf(text, lineKeywordStart(tokens, i, text), tabSize),
+                                token.start,
+                            ),
+                        )
                     }
                 }
 
@@ -241,7 +261,58 @@ object VhdlBlockStructure {
         }
         if (lineStartsWith == ")") return frame.headerColumn
 
+        // Pressing Enter has to choose a column before anyone knows what the
+        // next word will be, and inside a case alternative the honest answer
+        // depends on how the alternative was written.
+        //
+        //     when '0' =>            an empty alternative: a statement comes
+        //                            next, every time in four corpora
+        //
+        //     when '0' => y <= a;    a finished one: what comes next is
+        //                            another `when` or the `end`, in 65% to
+        //                            100% of the four corpora
+        //
+        // Guessing a statement in the second case was wrong far more often
+        // than not, and the line visibly jumped left as soon as `when` was
+        // typed. Guessing the alternative's own column removes that jump for
+        // the style that suffers it, and leaves the empty-body case alone.
+        if (lineStartsWith == null &&
+            frame.construct == Construct.WHEN &&
+            alternativeHasInlineBody(text, frame.openOffset)
+        ) {
+            return frame.headerColumn
+        }
+
         return frame.headerColumn + indentSize
+    }
+
+    /**
+     * Whether the alternative opened at [whenOffset] is finished on its own
+     * line, which a `;` says plainly.
+     *
+     * Looking for a statement after the `=>` would be the obvious test, and
+     * it fails on exactly the code an editor sees most: half-written. An
+     * alternative missing its arrow is wrong VHDL and the language server
+     * says so, but the line should not also jump about while it is being
+     * repaired. A semicolon settles it either way.
+     */
+    private fun alternativeHasInlineBody(text: CharSequence, whenOffset: Int): Boolean {
+        var i = whenOffset
+        while (i < text.length && text[i] != '\n') {
+            when {
+                // A comment ends the line's code.
+                text[i] == '-' && i + 1 < text.length && text[i + 1] == '-' -> return false
+                // `when ';' =>` is legal, so step over character literals.
+                text[i] == '\'' && i + 2 < text.length && text[i + 2] == '\'' -> i += 2
+                text[i] == '"' -> {
+                    i++
+                    while (i < text.length && text[i] != '"' && text[i] != '\n') i++
+                }
+                text[i] == ';' -> return true
+            }
+            i++
+        }
+        return false
     }
 
     /**
@@ -533,14 +604,24 @@ object VhdlBlockStructure {
     }
 
     /** Where the construct's line effectively begins, so closers can line up. */
+    /**
+     * Where a construct's header begins: the first thing on the line the
+     * opening keyword sits on.
+     *
+     * Not the keyword's own column. A keyword that opens a construct is
+     * usually the first word on its line -- `if`, `process`, `architecture`
+     * -- so the two were the same and the difference never showed. They
+     * part company whenever the keyword arrives later: `while ... loop`
+     * and `for ... loop` carry theirs at the end of the line, and anchoring
+     * there pushed the body out under the word `loop`. A label used to be
+     * handled by backing up two tokens, which was this same problem patched
+     * in one place; the line's own start covers that and every other case.
+     */
     private fun lineKeywordStart(tokens: List<Tok>, i: Int, text: CharSequence): Int {
-        val label = tokens.getOrNull(i - 2)
-        val colon = tokens.getOrNull(i - 1)
-        return if (colon?.lower == ":" && label != null && onSameLine(text, label.start, tokens[i].start)) {
-            label.start
-        } else {
-            tokens[i].start
-        }
+        var start = tokens[i].start
+        while (start > 0 && text[start - 1] != '\n') start--
+        while (start < text.length && (text[start] == ' ' || text[start] == '\t')) start++
+        return start
     }
 
     private fun onSameLine(text: CharSequence, a: Int, b: Int): Boolean =
