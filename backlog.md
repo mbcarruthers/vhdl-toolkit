@@ -60,6 +60,7 @@ Worth treating as one bug until proven otherwise.
 | 9 | No `CONTEXT` kind in `VhdlDesignUnits`, so a declared context is not offered in completion | open |
 | 17 | Rename refactoring of our own (currently VHDL-LS only, and see 24) | open |
 | 18 | Occurrence highlighting — clicking a name does not highlight its other uses | open |
+| 39 | **Tcl support.** `.tcl` files get nothing — no highlighting, no comment toggling, no file type. They open as plain text. This is odd twice over: the plugin already has a Tcl lexer and highlighter, written for `.xdc`, which is Tcl; and it already reads a project's Tcl build script to derive the library mapping, so a Tcl script is a first-class part of a VHDL project as far as the plugin is concerned. Registering `.tcl` against the existing `XdcSyntaxHighlighter` is most of it, though the keyword sets differ — a build script uses `create_project`, `add_files`, `synth_design` where a constraints file uses `create_clock` and `set_property` | open |
 | 31 | **Code folding for VHDL block constructs.** No folding builder is registered at all, so nothing in a VHDL file can be collapsed. Wanted for the constructs that read as blocks: `entity`, `architecture`, `process`, `package` and `package body`, subprograms, `generate`, `for` and `while` loops, `if`/`elsif`/`else`, `case`, `component`, record type declarations, `configuration`, `context`, the parenthesised port and generic clauses, and runs of consecutive comment lines. `VhdlBlockStructure` already finds where each construct opens and closes — it is what the indent engine runs on — so this is mostly handing that to IntelliJ's `FoldingBuilder` rather than new analysis | open |
 | 35 | Auto-inserted text does not retract when what caused it is removed. The plugin inserts a `;` on a port declaration, and a closing line for architectures, processes, cases, ifs, loops and entities; from then on they are the author's to delete, usually with the caret sitting in front of one. IntelliJ's bracket pairing is the model and is narrower than it first appears — backspace over the **opening** character while the pair is still **empty** and the closer goes too, and JetBrains confirm there is nothing beyond that. That narrowness is the point: an untouched pair is unambiguously still the editor's. The hard part is the same here — after a few edits nothing in the text says the `end` was ours | open |
 
@@ -85,7 +86,7 @@ Worth treating as one bug until proven otherwise.
 
 ## 0.14.1 — the goals
 
-Items **31** to **38**, all raised while using 0.14.0. When they are done, that
+Items **31** to **39**, all raised while using 0.14.0. When they are done, that
 is 0.14.1.
 
 Folding (31) is the one that was asked for long before it was written down,
