@@ -16,6 +16,8 @@ Status: **open** · **done** · **partly** (some of it landed, the rest named).
 | 19 | Loops opened unguarded — wrong column for `end loop;`, no end-check, no label. Alignment half fixed with the label rule; indentation half still open. The body runs away: inside `while not StopClock loop` the statements land around the column of the word `loop` rather than one level in, and `end loop;` sits in a third column of its own | partly |
 | 28 | `end process` lowercases the label. A process declared `ClockGenerator : process` closes as `end process clockgenerator;`. VHDL does not care, but the author wrote it one way and the editor answers in another | open |
 | 24 | Navigation does not work. Go to definition reports "Cannot find declaration to go to" while hover resolves the same name, so VHDL-LS has the location and the IDE never uses it. Find references and rename share the integration. One lead: JetBrains' LSP docs require `<depends>com.intellij.modules.ultimate</depends>`, which `plugin.xml` does not declare — unconfirmed as the cause | open |
+| 36 | Hover returns nothing for a library symbol. It resolves a name from the project's own design units, but not `rising_edge` or anything else out of `ieee`. The server plainly knows the function — the same call analyses without complaint when its argument has the right type. Likely the same wiring gap as 24 | open |
+| 33 | The project importer does not skip a build directory of the user's own naming. The exclusions are suffix-based — `.runs`, `.cache`, `.gen`, `.hw`, `.sim`, `.ip_user_files`, `.srcs` — which are Vivado's names for its own output, not the common convention of putting output in a directory you chose. A plain `build/` matches none, so once Vivado has run, a generated `.xpr` inside it can be preferred over the Tcl script that produced it, and generated VHDL can reach the mapping | open |
 
 ## Error analysis
 
@@ -29,6 +31,7 @@ pass.
 | 23 | Plugin reports clean on code that is not — close the gap against GHDL lint | open |
 | 5 | Cascade matching pinned to VHDL-LS wording | open |
 | 6 | Absent context clause not collapsed | open |
+| 37 | A failed overload names neither the argument nor what was wanted. `rising_edge(Clk)` where `Clk` is a `time` gives "could not resolve call to rising_edge"; the useful message would name the call as made, where that type came from, and what the candidates accept. GHDL is barely better. The first two are reachable from what the server already knows — though see 36, since hover is where those types would come from | open |
 | 7 | — absorbed into 23 | — |
 
 ## Formatting
@@ -40,6 +43,7 @@ pass.
 | 21 | Investigate alignment correctness on real files | done — 762 files, four corpora, seven properties |
 | 22 | Whole-file cleanup. Reformat Code aligns conservatively; the named Normalize action is not built | partly |
 | 25 | One wrong indent strands every row after it in a clause. The misindented row leaves the run, and rows below it are left alone. Proposed fix: indent by majority — collect past an indent change, pull a minority indent to the majority, split only when there is no majority | open |
+| 34 | A continuation line gets no indent of its own. A wrapped concurrent conditional assignment puts every line after the first at the statement's own indent, because the engine indents from the enclosing construct and never notices the line above ended on `else` rather than `;`. Wanted: continuations aligned under the first operand, as other editors do. The same gap explains the aggregate rows and `use` clauses the corpus still disagrees on | open |
 | 27 | A `when` line jumped: indented one way while typed, then snapping back on Enter. Enter has to choose a column before the word is known, so the guess was measured — after a finished alternative the next line is another `when` or the `end` in 65% to 100% of four projects, and after an empty one it is a statement every time | done |
 | 29 | Inside a `case`, successive alternatives drift right. `Y <= '1' when '1';` lands one level in, and the line after it lands several columns further out again, roughly under the content of the line above rather than beside it | open |
 
@@ -56,6 +60,8 @@ Worth treating as one bug until proven otherwise.
 | 9 | No `CONTEXT` kind in `VhdlDesignUnits`, so a declared context is not offered in completion | open |
 | 17 | Rename refactoring of our own (currently VHDL-LS only, and see 24) | open |
 | 18 | Occurrence highlighting — clicking a name does not highlight its other uses | open |
+| 31 | **Code folding for VHDL block constructs.** No folding builder is registered at all, so nothing in a VHDL file can be collapsed. Wanted for the constructs that read as blocks: `entity`, `architecture`, `process`, `package` and `package body`, subprograms, `generate`, `for` and `while` loops, `if`/`elsif`/`else`, `case`, `component`, record type declarations, `configuration`, `context`, the parenthesised port and generic clauses, and runs of consecutive comment lines. `VhdlBlockStructure` already finds where each construct opens and closes — it is what the indent engine runs on — so this is mostly handing that to IntelliJ's `FoldingBuilder` rather than new analysis | open |
+| 35 | Auto-inserted text does not retract when what caused it is removed. The plugin inserts a `;` on a port declaration, and a closing line for architectures, processes, cases, ifs, loops and entities; from then on they are the author's to delete, usually with the caret sitting in front of one. IntelliJ's bracket pairing is the model and is narrower than it first appears — backspace over the **opening** character while the pair is still **empty** and the closer goes too, and JetBrains confirm there is nothing beyond that. That narrowness is the point: an untouched pair is unambiguously still the editor's. The hard part is the same here — after a few edits nothing in the text says the `end` was ours | open |
 
 ## Hygiene
 
@@ -67,6 +73,8 @@ Worth treating as one bug until proven otherwise.
 | 15 | Version stuck at 0.13.0 | done — 0.14.0 |
 | 20 | `$default` keyboard shortcut does not reach derived keymaps | open |
 | 26 | No `CHANGELOG.md` and no `<change-notes>`, so a version bump records nothing | open |
+| 32 | Remove the entity-to-architecture gutter icons. They were built unasked, in place of the code folding that was actually wanted (31) | open |
+| 38 | Every CI build downloads under the same name, `vhdl-toolkit-plugin`, so a downloads folder fills with copies that cannot be told apart. The version names a release; while a branch is being worked on it is the commit that distinguishes a build | open |
 
 ## Unresolved
 
@@ -74,6 +82,14 @@ Worth treating as one bug until proven otherwise.
 | --- | --- | --- |
 | 16 | `messaround` reported no library mapping after regenerating | open |
 | 30 | Style settings are application-level (`@Service(Service.Level.APP)`), so `indentWhenInCase`, `endStyle` and the caret spots are shared by every project. Style learned from one project would leak into the others. Per-project settings live on the Code Style page | open |
+
+## 0.14.1 — the goals
+
+Items **31** to **38**, all raised while using 0.14.0. When they are done, that
+is 0.14.1.
+
+Folding (31) is the one that was asked for long before it was written down,
+and the one most worth having.
 
 ## Style inference — where it got to
 
