@@ -13,6 +13,7 @@ Status: **open** · **done** · **partly** (some of it landed, the rest named).
 | 2 | Sigasi falsely advertised in `plugin.xml` | done |
 | 3 | `context work.stdctx;` inserts `end context work;` | open |
 | 4 | Tcl quoting wrong on Windows | open |
+| 40 | Every project is announced as a VHDL project. `detectSource()` cannot return null: with no `.xpr`, no file list and no Tcl script it falls through to `Source.SourceScan(dir)`, which it returns for any directory at all. The startup activity's `?: return` guard therefore never fires, and nothing afterwards checks that the scan found a single `.vhd`. A C project, a Python project or an empty folder is told it is a VHDL project and offered a mapping | open |
 | 19 | Loops opened unguarded — wrong column for `end loop;`, no end-check, no label. Alignment half fixed with the label rule; indentation half still open. The body runs away: inside `while not StopClock loop` the statements land around the column of the word `loop` rather than one level in, and `end loop;` sits in a third column of its own | partly |
 | 28 | `end process` lowercases the label. A process declared `ClockGenerator : process` closes as `end process clockgenerator;`. VHDL does not care, but the author wrote it one way and the editor answers in another | open |
 | 24 | Navigation does not work. Go to definition reports "Cannot find declaration to go to" while hover resolves the same name, so VHDL-LS has the location and the IDE never uses it. Find references and rename share the integration. One lead: JetBrains' LSP docs require `<depends>com.intellij.modules.ultimate</depends>`, which `plugin.xml` does not declare — unconfirmed as the cause | open |
@@ -86,7 +87,7 @@ Worth treating as one bug until proven otherwise.
 
 ## 0.14.1 — the goals
 
-Items **31** to **39**, all raised while using 0.14.0. When they are done, that
+Items **31** to **40**, all raised while using 0.14.0. When they are done, that
 is 0.14.1.
 
 Folding (31) is the one that was asked for long before it was written down,
